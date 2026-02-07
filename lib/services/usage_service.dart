@@ -87,35 +87,82 @@ class UsageService {
   }
 
   Future<List<UsageLog>> getLogs({
-    String? deviceId, // Filter by specific device
+    String? deviceId,
+    String? manufacturer,
+    String? borrowerName,
+    String? borrowerTeam,
+    DateTime? startDate,
+    DateTime? endDate,
   }) async {
     final db = await dbHelper.database;
-
-    // Join with Device table to get device details
-    // "SELECT UsageLog.*, Device.modelName as device_modelName, Device.assetCode as device_assetCode FROM UsageLog LEFT JOIN Device ON UsageLog.deviceId = Device.id ..."
 
     String query =
         '''
       SELECT 
         ${UsageLogTable.tableName}.*, 
         ${DeviceTable.tableName}.${DeviceTable.modelName} as device_modelName,
-        ${DeviceTable.tableName}.${DeviceTable.assetCode} as device_assetCode
+        ${DeviceTable.tableName}.${DeviceTable.assetCode} as device_assetCode,
+        ${DeviceTable.tableName}.${DeviceTable.manufacturer} as device_manufacturer
       FROM ${UsageLogTable.tableName}
       LEFT JOIN ${DeviceTable.tableName} 
       ON ${UsageLogTable.tableName}.${UsageLogTable.deviceId} = ${DeviceTable.tableName}.${DeviceTable.id}
     ''';
 
-    List<String> whereArgs = [];
-    if (deviceId != null) {
-      query +=
-          ' WHERE ${UsageLogTable.tableName}.${UsageLogTable.deviceId} = ?';
-      whereArgs.add(deviceId);
+    List<String> conditions = [];
+    List<dynamic> args = [];
+
+    if (deviceId != null && deviceId.isNotEmpty) {
+      conditions.add(
+        '${UsageLogTable.tableName}.${UsageLogTable.deviceId} = ?',
+      );
+      args.add(deviceId);
+    }
+
+    if (manufacturer != null && manufacturer.isNotEmpty) {
+      conditions.add(
+        '${DeviceTable.tableName}.${DeviceTable.manufacturer} = ?',
+      );
+      args.add(manufacturer);
+    }
+
+    if (borrowerName != null && borrowerName.isNotEmpty) {
+      conditions.add(
+        '${UsageLogTable.tableName}.${UsageLogTable.borrowerName} LIKE ?',
+      );
+      args.add('%$borrowerName%');
+    }
+
+    if (borrowerTeam != null && borrowerTeam.isNotEmpty) {
+      conditions.add(
+        '${UsageLogTable.tableName}.${UsageLogTable.borrowerTeam} LIKE ?',
+      );
+      args.add('%$borrowerTeam%');
+    }
+
+    if (startDate != null) {
+      conditions.add(
+        '${UsageLogTable.tableName}.${UsageLogTable.createdAt} >= ?',
+      );
+      args.add(startDate.toIso8601String());
+    }
+
+    if (endDate != null) {
+      conditions.add(
+        '${UsageLogTable.tableName}.${UsageLogTable.createdAt} <= ?',
+      );
+      // End date should include the entire day, so we might want to ensure it's at 23:59:59 if passed as pure date
+      // Assuming caller handles time part or we compare strings if YYYY-MM-DD
+      args.add(endDate.toIso8601String());
+    }
+
+    if (conditions.isNotEmpty) {
+      query += ' WHERE ${conditions.join(' AND ')}';
     }
 
     query +=
         ' ORDER BY ${UsageLogTable.tableName}.${UsageLogTable.createdAt} DESC';
 
-    final result = await db.rawQuery(query, whereArgs);
+    final result = await db.rawQuery(query, args);
     return result.map((json) => UsageLog.fromMap(json)).toList();
   }
 }
