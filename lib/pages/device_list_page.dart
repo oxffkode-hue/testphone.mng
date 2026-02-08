@@ -17,11 +17,25 @@ class _DeviceListPageState extends State<DeviceListPage> {
   List<Device> _devices = [];
   bool _isLoading = true;
   String _filterStatus = 'ALL'; // ALL, AVAILABLE, CHECKED_OUT, OVERDUE
+  final TextEditingController _searchController = TextEditingController();
+  String _appliedSearchQuery = '';
 
   @override
   void initState() {
     super.initState();
     _loadDevices();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _handleSearch() {
+    setState(() {
+      _appliedSearchQuery = _searchController.text.toLowerCase().trim();
+    });
   }
 
   Future<void> _loadDevices() async {
@@ -34,8 +48,28 @@ class _DeviceListPageState extends State<DeviceListPage> {
   }
 
   List<Device> get _filteredDevices {
-    if (_filterStatus == 'ALL') return _devices;
-    return _devices.where((d) => d.status == _filterStatus).toList();
+    List<Device> filtered = _devices;
+
+    // Status filter
+    if (_filterStatus != 'ALL') {
+      filtered = filtered.where((d) => d.status == _filterStatus).toList();
+    }
+
+    // Keyword search
+    if (_appliedSearchQuery.isNotEmpty) {
+      filtered = filtered.where((d) {
+        final model = d.modelName.toLowerCase();
+        final manufacturer = d.manufacturer.toLowerCase();
+        final assetCode = d.assetCode.toLowerCase();
+        final phone = (d.phoneNumber ?? '').toLowerCase();
+        return model.contains(_appliedSearchQuery) ||
+            manufacturer.contains(_appliedSearchQuery) ||
+            assetCode.contains(_appliedSearchQuery) ||
+            phone.contains(_appliedSearchQuery);
+      }).toList();
+    }
+
+    return filtered;
   }
 
   String _getStatusLabel(String status) {
@@ -117,6 +151,48 @@ class _DeviceListPageState extends State<DeviceListPage> {
         ),
         child: Column(
           children: [
+            // Search Bar
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: TextField(
+                controller: _searchController,
+                style: const TextStyle(color: Colors.white),
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _handleSearch(),
+                decoration: InputDecoration(
+                  hintText: '기기명, 제조사, 자산코드, 전화번호 검색',
+                  hintStyle: TextStyle(color: Colors.white.withOpacity(0.3)),
+                  prefixIcon: const Icon(Icons.search, color: Colors.white54),
+                  suffixIcon: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_searchController.text.isNotEmpty)
+                        IconButton(
+                          icon: const Icon(Icons.clear, color: Colors.white54),
+                          onPressed: () {
+                            _searchController.clear();
+                            _handleSearch();
+                          },
+                        ),
+                      IconButton(
+                        icon: const Icon(
+                          Icons.arrow_forward,
+                          color: Colors.blue,
+                        ),
+                        onPressed: _handleSearch,
+                      ),
+                    ],
+                  ),
+                  filled: true,
+                  fillColor: const Color(0xFF333338).withOpacity(0.5),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 0),
+                ),
+              ),
+            ),
             // Custom Filter Cards Row
             Padding(
               padding: const EdgeInsets.symmetric(
@@ -327,9 +403,52 @@ class _DeviceListPageState extends State<DeviceListPage> {
           ],
         ),
         actions: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              TextButton(
+                onPressed: () async {
+                  final confirmed = await _showDeleteConfirmationDialog();
+                  if (confirmed == true && context.mounted) {
+                    Navigator.pop(context); // Close detail dialog
+                    await _deviceService.deleteDevice(device.id);
+                    _loadDevices();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('기기가 삭제되었습니다.')),
+                      );
+                    }
+                  }
+                },
+                style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+                child: const Text('기기 삭제'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('확인'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<bool?> _showDeleteConfirmationDialog() {
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('기기 삭제 확인'),
+        content: const Text('이 기기를 정말 삭제하시겠습니까?\n삭제된 데이터는 복구할 수 없습니다.'),
+        actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('확인'),
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('취소'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('정말 삭제'),
           ),
         ],
       ),

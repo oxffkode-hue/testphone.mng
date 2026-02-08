@@ -161,6 +161,24 @@ class DeviceService {
     );
   }
 
+  Future<void> deleteDevice(String id) async {
+    final db = await dbHelper.database;
+    await db.transaction((txn) async {
+      // 1. Delete associated usage logs
+      await txn.delete(
+        UsageLogTable.tableName,
+        where: '${UsageLogTable.deviceId} = ?',
+        whereArgs: [id],
+      );
+      // 2. Delete the device
+      await txn.delete(
+        DeviceTable.tableName,
+        where: '${DeviceTable.id} = ?',
+        whereArgs: [id],
+      );
+    });
+  }
+
   // Method to check for OVERDUE devices would be needed, but logic is effectively:
   // IF status == CHECKED_OUT AND today > expectedReturnAt THEN OVERDUE.
   // However, Device table doesn't have expectedReturnAt, UsageLog does.

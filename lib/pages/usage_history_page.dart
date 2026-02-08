@@ -90,6 +90,7 @@ class _UsageHistoryPageState extends State<UsageHistoryPage> {
       initialDateRange: _startDate != null && _endDate != null
           ? DateTimeRange(start: _startDate!, end: _endDate!)
           : null,
+      locale: const Locale('ko', 'KR'),
     );
 
     if (picked != null) {
